@@ -79,7 +79,7 @@ export async function POST(req) {
             : `Virtually stage this empty ${roomType || "room"} in a ${designStyle || "modern"} interior design style. Keep the exact room structure, walls, windows, doors, ceiling, and flooring completely intact. Add realistic, tasteful furniture, rugs, lighting, and decor appropriate for a ${roomType || "living room"}. Photorealistic real estate photography.`;
 
         const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
           {
             method: "POST",
             headers: {
