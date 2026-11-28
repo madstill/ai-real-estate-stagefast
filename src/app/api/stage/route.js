@@ -14,6 +14,24 @@ const FALLBACK_STAGED_IMAGES = {
   "bathroom":    "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?q=80&w=800",
 };
 
+async function resolveImageToBase64(imageInput) {
+  if (imageInput.startsWith("data:")) {
+    const match = imageInput.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (match) {
+      return { mimeType: match[1], base64Data: match[2] };
+    }
+  }
+
+  const res = await fetch(imageInput);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch source image: ${res.status}`);
+  }
+  const mimeType = res.headers.get("content-type") || "image/jpeg";
+  const arrayBuffer = await res.arrayBuffer();
+  const base64Data = Buffer.from(arrayBuffer).toString("base64");
+  return { mimeType, base64Data };
+}
+
 export async function POST(req) {
   try {
     const session = await getServerSession(authOptions);
@@ -43,96 +61,82 @@ export async function POST(req) {
       }
     }
 
-    // Process Staging
-    const apiKey = isUsingCustomKey ? customApiKey.trim() : config.ai.apiKey;
+    // Используем кастомный ключ пользователя или GEMINI_API_KEY из Vercel
+    const geminiApiKey = isUsingCustomKey
+      ? customApiKey.trim()
+      : (process.env.GEMINI_API_KEY || config.ai.apiKey);
+
     let stagedImage = FALLBACK_STAGED_IMAGES[roomType] || FALLBACK_STAGED_IMAGES["living-room"];
-    let requestId = `mock_${Date.now()}`;
+    let requestId = `gemini_${Date.now()}`;
 
-    if (apiKey && !apiKey.includes("your_") && apiKey.trim() !== "") {
+    if (geminiApiKey && !geminiApiKey.includes("your_") && geminiApiKey.trim() !== "") {
       try {
-        const webhookUrl = `${config.auth.webhook_url}/api/webhook/muapi`;
-        const submitRes = await fetch(`https://api.muapi.ai/api/v1/nano-banana-edit?webhook=${encodeURIComponent(webhookUrl)}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-api-key": apiKey
-          },
-          body: JSON.stringify({
-            prompt: userPrompt,
-            images_list: [originalImage],
-            webhook: webhookUrl
-          })
-        });
+        const { mimeType, base64Data } = await resolveImageToBase64(originalImage);
 
-        if (submitRes.ok) {
-          const resJson = await submitRes.json();
-          if (resJson.request_id) {
-            requestId = resJson.request_id;
-            
-            // Clear initially to support async webhook / dashboard polling if inline polling times out
-            stagedImage = "";
+        const stagingPrompt =
+          userPrompt && userPrompt.trim().length > 0
+            ? `${userPrompt}. Keep the exact room architecture, walls, windows, ceiling, flooring, and camera perspective unchanged. Photorealistic interior design photography, natural lighting, high resolution.`
+            : `Virtually stage this empty ${roomType || "room"} in a ${designStyle || "modern"} interior design style. Keep the exact room structure, walls, windows, doors, ceiling, and flooring completely intact. Add realistic, tasteful furniture, rugs, lighting, and decor appropriate for a ${roomType || "living room"}. Photorealistic real estate photography.`;
 
-            // Poll for result (max 12s, checking every 2s)
-            let completed = false;
-            let attempts = 0;
-            const maxAttempts = 6;
-            
-            while (!completed && attempts < maxAttempts) {
-              await new Promise(resolve => setTimeout(resolve, 2000));
-              attempts++;
-              
-              try {
-                const pollRes = await fetch(`https://api.muapi.ai/api/v1/predictions/${requestId}/result`, {
-                  method: "GET",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "x-api-key": apiKey
-                  }
-                });
-                
-                if (pollRes.ok) {
-                  const pollJson = await pollRes.json();
-                  const state = pollJson.status || pollJson.state;
-                  if (state === "completed" || state === "succeeded") {
-                    const outputs = pollJson.outputs || [];
-                    const outputUrl = outputs[0] || (typeof pollJson.output === 'string' ? pollJson.output : pollJson.output?.urls?.get);
-                    if (outputUrl) {
-                      stagedImage = outputUrl;
-                      completed = true;
-                    }
-                  } else if (state === "failed") {
-                    console.error("MuAPI prediction failed:", pollJson.error);
-                    break;
-                  }
-                }
-              } catch (pollErr) {
-                console.error("MuAPI polling error:", pollErr);
-              }
-            }
-          } else if (resJson.output) {
-            stagedImage = resJson.output;
+        const geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: stagingPrompt },
+                    {
+                      inlineData: {
+                        mimeType,
+                        data: base64Data,
+                      },
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                responseModalities: ["IMAGE"],
+              },
+            }),
           }
+        );
+
+        if (geminiRes.ok) {
+          const geminiJson = await geminiRes.json();
+          const parts = geminiJson?.candidates?.[0]?.content?.parts || [];
+          const imagePart = parts.find((p) => p.inlineData && p.inlineData.data);
+
+          if (imagePart) {
+            const outMime = imagePart.inlineData.mimeType || "image/png";
+            stagedImage = `data:${outMime};base64,${imagePart.inlineData.data}`;
+          } else {
+            console.warn("Gemini response did not contain image data:", JSON.stringify(geminiJson));
+          }
+        } else {
+          const errText = await geminiRes.text();
+          console.error("Gemini API error:", geminiRes.status, errText);
         }
       } catch (err) {
-        console.warn("MuAPI call failed, falling back to local styled mocks:", err.message);
+        console.warn("Gemini staging failed, falling back to mock:", err.message);
       }
     }
-
-    // Save records in StagedRoom
-    const isCompleted = stagedImage && stagedImage !== "";
-    const status = isCompleted ? "completed" : "generating";
 
     const room = await prisma.stagedRoom.create({
       data: {
         roomType,
         designStyle,
         originalImage,
-        stagedImage: isCompleted ? stagedImage : "",
-        userPrompt,
-        status,
+        stagedImage,
+        userPrompt: userPrompt || "",
+        status: "completed",
         requestId,
-        userId: session.user.id
-      }
+        userId: session.user.id,
+      },
     });
 
     return NextResponse.json({ roomId: room.id, stagedImage: room.stagedImage });
