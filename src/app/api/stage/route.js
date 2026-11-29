@@ -70,23 +70,19 @@ async function generateWithGemini(apiKey, stagingPrompt, mimeType, base64Data) {
 async function generateWithHuggingFace(hfToken, stagingPrompt, mimeType, base64Data) {
   const imageUrl = `data:${mimeType};base64,${base64Data}`;
 
-  // Используем модель FLUX.1-Kontext-dev через Hugging Face Router (image-to-image / editing)
   const res = await fetch(
-    "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-Kontext-dev",
+    "https://router.huggingface.co/fal-ai/fal-ai/flux-kontext/dev",
     {
       method: "POST",
       headers: {
         Authorization: `Bearer ${hfToken}`,
         "Content-Type": "application/json",
-        "x-wait-for-model": "true",
       },
       body: JSON.stringify({
-        inputs: imageUrl,
-        parameters: {
-          prompt: stagingPrompt,
-          guidance_scale: 3.5,
-          num_inference_steps: 28,
-        },
+        prompt: stagingPrompt,
+        image_url: imageUrl,
+        guidance_scale: 3.5,
+        num_inference_steps: 28,
       }),
     }
   );
@@ -96,10 +92,27 @@ async function generateWithHuggingFace(hfToken, stagingPrompt, mimeType, base64D
     throw new Error(`Hugging Face API error (${res.status}): ${errText}`);
   }
 
-  const outContentType = res.headers.get("content-type") || "image/jpeg";
+  const contentType = res.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) {
+    const json = await res.json();
+    const outUrl = json?.images?.[0]?.url || json?.image?.url || json?.output?.[0];
+    if (!outUrl) {
+      throw new Error(`Unexpected response from Hugging Face: ${JSON.stringify(json)}`);
+    }
+
+    const imgRes = await fetch(outUrl);
+    if (!imgRes.ok) {
+      throw new Error(`Failed to download generated image: ${imgRes.status}`);
+    }
+    const outMime = imgRes.headers.get("content-type") || "image/jpeg";
+    const outBuffer = await imgRes.arrayBuffer();
+    return `data:${outMime};base64,${Buffer.from(outBuffer).toString("base64")}`;
+  }
+
+  const outMime = contentType || "image/jpeg";
   const outBuffer = await res.arrayBuffer();
-  const outBase64 = Buffer.from(outBuffer).toString("base64");
-  return `data:${outContentType};base64,${outBase64}`;
+  return `data:${outMime};base64,${Buffer.from(outBuffer).toString("base64")}`;
 }
 
 export async function POST(req) {
@@ -119,14 +132,15 @@ export async function POST(req) {
     const headerApiKey = req.headers.get("x-custom-api-key");
     const customApiKey = (headerApiKey || body.customApiKey || session.user.customApiKey || "").trim();
     const isUsingCustomKey = customApiKey.length > 0;
-
-    // Стоимость: 6 кредитов (0, если пользователь ввёл свой ключ)
     const cost = isUsingCustomKey ? 0 : (config.ai.generationCost || 6);
 
+    // Предварительно проверяем баланс, не списывая до успешного ответа нейросети
     if (!isUsingCustomKey && cost > 0) {
-      try {
-        await UserService.deductCredits(session.user.id, cost);
-      } catch (err) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { credits: true },
+      });
+      if (!dbUser || (dbUser.credits || 0) < cost) {
         return new NextResponse("Insufficient credits", { status: 402 });
       }
     }
@@ -159,6 +173,11 @@ export async function POST(req) {
     } catch (aiError) {
       console.error("[AI_GENERATION_ERROR]", aiError.message);
       return new NextResponse(aiError.message, { status: 502 });
+    }
+
+    // Списываем кредиты только после того, как картинка успешно сгенерирована
+    if (!isUsingCustomKey && cost > 0) {
+      await UserService.deductCredits(session.user.id, cost);
     }
 
     const room = await prisma.stagedRoom.create({
