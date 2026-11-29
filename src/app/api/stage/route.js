@@ -27,7 +27,7 @@ async function resolveImageToBuffer(imageInput) {
 async function translatePromptToEnglish(accountId, apiToken, text) {
   if (!text || !text.trim()) return "";
   // Проверяем, есть ли не-ASCII символы (кириллица и др.)
-  const hasNonLatin = /[^\x00-\x7F]/.test(text);
+  const hasNonLatin = Array.from(text).some((ch) => ch.charCodeAt(0) > 127);
   if (!hasNonLatin) return text.trim();
 
   try {
