@@ -69,11 +69,49 @@ async function generateWithGemini(apiKey, stagingPrompt, mimeType, base64Data) {
 }
 
 async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageBuffer) {
-  // Преобразуем буфер изображения в массив байтов [0..255], как требует Cloudflare Workers AI
   const imageBytes = Array.from(new Uint8Array(imageBuffer));
 
+  // 1. Анализируем исходное фото комнаты через бесплатную vision-модель Cloudflare
+  let roomDescription = "an empty room with natural light, clean walls, and hardwood flooring";
+  try {
+    const visionRes = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/meta/llama-3.2-11b-vision-instruct`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messages: [
+            {
+              role: "user",
+              content:
+                "Describe the exact architecture of this room in 2 short sentences: wall color, window positions, floor material, ceiling, and camera angle. Do not mention furniture.",
+            },
+          ],
+          image: imageBytes,
+          max_tokens: 120,
+        }),
+      }
+    );
+
+    if (visionRes.ok) {
+      const visionJson = await visionRes.json();
+      const desc = visionJson?.result?.response;
+      if (desc && desc.trim().length > 10) {
+        roomDescription = desc.trim();
+      }
+    }
+  } catch (e) {
+    console.warn("Vision analysis skipped, using fallback room description");
+  }
+
+  // 2. Генерируем обставленную комнату через бесплатную модель FLUX.1-schnell
+  const fullPrompt = `${stagingPrompt}. Room architecture: ${roomDescription}`;
+
   const res = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/runwayml/stable-diffusion-v1-5-img2img`,
+    `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
     {
       method: "POST",
       headers: {
@@ -81,11 +119,8 @@ async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageB
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        prompt: stagingPrompt,
-        image: imageBytes,
-        strength: 0.55,
-        guidance: 7.5,
-        num_steps: 20,
+        prompt: fullPrompt,
+        steps: 6,
       }),
     }
   );
@@ -95,9 +130,14 @@ async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageB
     throw new Error(`Cloudflare AI error (${res.status}): ${errText}`);
   }
 
-  const outBuffer = await res.arrayBuffer();
-  const outBase64 = Buffer.from(outBuffer).toString("base64");
-  return `data:image/png;base64,${outBase64}`;
+  const json = await res.json();
+  const base64Image = json?.result?.image;
+
+  if (!base64Image) {
+    throw new Error(`Cloudflare AI did not return an image: ${JSON.stringify(json)}`);
+  }
+
+  return `data:image/jpeg;base64,${base64Image}`;
 }
 
 export async function POST(req) {
@@ -131,7 +171,6 @@ export async function POST(req) {
 
     const { mimeType, base64Data, buffer } = await resolveImageToBuffer(originalImage);
 
-    // Модели Stable Diffusion лучше всего понимают чёткие теги и английские описания интерьера
     const stagingPrompt =
       userPrompt && userPrompt.trim().length > 0
         ? `${userPrompt}, photorealistic interior design, architectural photography, high resolution, natural daylight, 8k`
