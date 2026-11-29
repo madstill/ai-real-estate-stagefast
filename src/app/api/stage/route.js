@@ -26,7 +26,6 @@ async function resolveImageToBuffer(imageInput) {
 
 async function translatePromptToEnglish(accountId, apiToken, text) {
   if (!text || !text.trim()) return "";
-  // Проверяем, есть ли не-ASCII символы (кириллица и др.)
   const hasNonLatin = Array.from(text).some((ch) => ch.charCodeAt(0) > 127);
   if (!hasNonLatin) return text.trim();
 
@@ -117,7 +116,6 @@ async function generateWithGemini(apiKey, stagingPrompt, mimeType, base64Data) {
 async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageBuffer) {
   const imageBytes = Array.from(new Uint8Array(imageBuffer));
 
-  // 1. Анализируем исходное фото комнаты через бесплатную vision-модель Cloudflare
   let roomDescription = "an empty room with natural light, clean walls, and hardwood flooring";
   try {
     const visionRes = await fetch(
@@ -153,7 +151,6 @@ async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageB
     console.warn("Vision analysis skipped, using fallback room description");
   }
 
-  // 2. Генерируем обставленную комнату через бесплатную модель FLUX.1-schnell
   const fullPrompt = `${stagingPrompt}. Room architecture: ${roomDescription}`;
 
   const res = await fetch(
@@ -168,3 +165,105 @@ async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageB
         prompt: fullPrompt,
         steps: 6,
       }),
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Cloudflare AI error (${res.status}): ${errText}`);
+  }
+
+  const json = await res.json();
+  const base64Image = json?.result?.image;
+
+  if (!base64Image) {
+    throw new Error(`Cloudflare AI did not return an image: ${JSON.stringify(json)}`);
+  }
+
+  return `data:image/jpeg;base64,${base64Image}`;
+}
+
+export async function POST(req) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+
+    const body = await req.json();
+    const { roomType, designStyle, originalImage, userPrompt } = body;
+
+    if (!originalImage) {
+      return new NextResponse("Original image is required", { status: 400 });
+    }
+
+    const headerApiKey = req.headers.get("x-custom-api-key");
+    const customApiKey = (headerApiKey || body.customApiKey || session.user.customApiKey || "").trim();
+    const isUsingCustomKey = customApiKey.length > 0;
+    const cost = isUsingCustomKey ? 0 : (config.ai.generationCost || 6);
+
+    if (!isUsingCustomKey && cost > 0) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { credits: true },
+      });
+      if (!dbUser || (dbUser.credits || 0) < cost) {
+        return new NextResponse("Insufficient credits", { status: 402 });
+      }
+    }
+
+    const { mimeType, base64Data, buffer } = await resolveImageToBuffer(originalImage);
+    const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+    const apiToken = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
+
+    let normalizedPrompt = userPrompt ? userPrompt.trim() : "";
+    if (normalizedPrompt && accountId && apiToken && !isUsingCustomKey) {
+      normalizedPrompt = await translatePromptToEnglish(accountId, apiToken, normalizedPrompt);
+    }
+
+    const stagingPrompt =
+      normalizedPrompt.length > 0
+        ? `${normalizedPrompt}, photorealistic interior design, architectural photography, high resolution, natural daylight, 8k`
+        : `Interior design of a ${designStyle || "modern"} ${roomType || "living room"}, tasteful luxury furniture, cozy rug, warm lighting, photorealistic real estate photography, architectural digest style, 8k`;
+
+    let stagedImage = "";
+    let requestId = `cf_${Date.now()}`;
+
+    try {
+      if (isUsingCustomKey) {
+        requestId = `gemini_${Date.now()}`;
+        stagedImage = await generateWithGemini(customApiKey, stagingPrompt, mimeType, base64Data);
+      } else {
+        if (!accountId || !apiToken) {
+          throw new Error("CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN is missing in Vercel");
+        }
+        stagedImage = await generateWithCloudflare(accountId, apiToken, stagingPrompt, buffer);
+      }
+    } catch (aiError) {
+      console.error("[AI_GENERATION_ERROR]", aiError.message);
+      return new NextResponse(aiError.message, { status: 502 });
+    }
+
+    if (!isUsingCustomKey && cost > 0) {
+      await UserService.deductCredits(session.user.id, cost);
+    }
+
+    const room = await prisma.stagedRoom.create({
+      data: {
+        roomType,
+        designStyle,
+        originalImage,
+        stagedImage,
+        userPrompt: userPrompt || "",
+        status: "completed",
+        requestId,
+        userId: session.user.id,
+      },
+    });
+
+    return NextResponse.json({ roomId: room.id, stagedImage: room.stagedImage });
+  } catch (error) {
+    console.error("[STAGE_POST]", error);
+    return new NextResponse(error.message || "Internal Error", { status: 500 });
+  }
+}
