@@ -5,11 +5,12 @@ import { prisma } from "../../../lib/prisma";
 import { UserService } from "../../../lib/services/user";
 import config from "../../../lib/config";
 
-async function resolveImageToBase64(imageInput) {
+async function resolveImageToBuffer(imageInput) {
   if (imageInput.startsWith("data:")) {
     const match = imageInput.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     if (match) {
-      return { mimeType: match[1], base64Data: match[2] };
+      const buffer = Buffer.from(match[2], "base64");
+      return { mimeType: match[1], base64Data: match[2], buffer };
     }
   }
 
@@ -19,8 +20,8 @@ async function resolveImageToBase64(imageInput) {
   }
   const mimeType = res.headers.get("content-type") || "image/jpeg";
   const arrayBuffer = await res.arrayBuffer();
-  const base64Data = Buffer.from(arrayBuffer).toString("base64");
-  return { mimeType, base64Data };
+  const buffer = Buffer.from(arrayBuffer);
+  return { mimeType, base64Data: buffer.toString("base64"), buffer };
 }
 
 async function generateWithGemini(apiKey, stagingPrompt, mimeType, base64Data) {
@@ -67,52 +68,36 @@ async function generateWithGemini(apiKey, stagingPrompt, mimeType, base64Data) {
   return `data:${outMime};base64,${imagePart.inlineData.data}`;
 }
 
-async function generateWithHuggingFace(hfToken, stagingPrompt, mimeType, base64Data) {
-  const imageUrl = `data:${mimeType};base64,${base64Data}`;
+async function generateWithCloudflare(accountId, apiToken, stagingPrompt, imageBuffer) {
+  // Преобразуем буфер изображения в массив байтов [0..255], как требует Cloudflare Workers AI
+  const imageBytes = Array.from(new Uint8Array(imageBuffer));
 
   const res = await fetch(
-    "https://router.huggingface.co/fal-ai/fal-ai/flux-kontext/dev",
+    `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/runwayml/stable-diffusion-v1-5-img2img`,
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${hfToken}`,
+        Authorization: `Bearer ${apiToken}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         prompt: stagingPrompt,
-        image_url: imageUrl,
-        guidance_scale: 3.5,
-        num_inference_steps: 28,
+        image: imageBytes,
+        strength: 0.55,
+        guidance: 7.5,
+        num_steps: 20,
       }),
     }
   );
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Hugging Face API error (${res.status}): ${errText}`);
+    throw new Error(`Cloudflare AI error (${res.status}): ${errText}`);
   }
 
-  const contentType = res.headers.get("content-type") || "";
-
-  if (contentType.includes("application/json")) {
-    const json = await res.json();
-    const outUrl = json?.images?.[0]?.url || json?.image?.url || json?.output?.[0];
-    if (!outUrl) {
-      throw new Error(`Unexpected response from Hugging Face: ${JSON.stringify(json)}`);
-    }
-
-    const imgRes = await fetch(outUrl);
-    if (!imgRes.ok) {
-      throw new Error(`Failed to download generated image: ${imgRes.status}`);
-    }
-    const outMime = imgRes.headers.get("content-type") || "image/jpeg";
-    const outBuffer = await imgRes.arrayBuffer();
-    return `data:${outMime};base64,${Buffer.from(outBuffer).toString("base64")}`;
-  }
-
-  const outMime = contentType || "image/jpeg";
   const outBuffer = await res.arrayBuffer();
-  return `data:${outMime};base64,${Buffer.from(outBuffer).toString("base64")}`;
+  const outBase64 = Buffer.from(outBuffer).toString("base64");
+  return `data:image/png;base64,${outBase64}`;
 }
 
 export async function POST(req) {
@@ -134,7 +119,6 @@ export async function POST(req) {
     const isUsingCustomKey = customApiKey.length > 0;
     const cost = isUsingCustomKey ? 0 : (config.ai.generationCost || 6);
 
-    // Предварительно проверяем баланс, не списывая до успешного ответа нейросети
     if (!isUsingCustomKey && cost > 0) {
       const dbUser = await prisma.user.findUnique({
         where: { id: session.user.id },
@@ -145,37 +129,34 @@ export async function POST(req) {
       }
     }
 
-    const { mimeType, base64Data } = await resolveImageToBase64(originalImage);
+    const { mimeType, base64Data, buffer } = await resolveImageToBuffer(originalImage);
 
+    // Модели Stable Diffusion лучше всего понимают чёткие теги и английские описания интерьера
     const stagingPrompt =
       userPrompt && userPrompt.trim().length > 0
-        ? `${userPrompt}. Keep the exact room architecture, walls, windows, ceiling, flooring, and camera perspective unchanged. Photorealistic interior design photography, natural lighting, high resolution.`
-        : `Virtually stage this empty ${roomType || "room"} in a ${designStyle || "modern"} interior design style. Keep the exact room structure, walls, windows, doors, ceiling, and flooring completely intact. Add realistic, tasteful furniture, rugs, lighting, and decor appropriate for a ${roomType || "living room"}. Photorealistic real estate photography.`;
+        ? `${userPrompt}, photorealistic interior design, architectural photography, high resolution, natural daylight, 8k`
+        : `Interior design of a ${designStyle || "modern"} ${roomType || "living room"}, tasteful luxury furniture, cozy rug, warm lighting, photorealistic real estate photography, architectural digest style, 8k`;
 
     let stagedImage = "";
-    let requestId = `hf_${Date.now()}`;
+    let requestId = `cf_${Date.now()}`;
 
     try {
       if (isUsingCustomKey) {
-        if (customApiKey.startsWith("hf_")) {
-          stagedImage = await generateWithHuggingFace(customApiKey, stagingPrompt, mimeType, base64Data);
-        } else {
-          requestId = `gemini_${Date.now()}`;
-          stagedImage = await generateWithGemini(customApiKey, stagingPrompt, mimeType, base64Data);
-        }
+        requestId = `gemini_${Date.now()}`;
+        stagedImage = await generateWithGemini(customApiKey, stagingPrompt, mimeType, base64Data);
       } else {
-        const hfToken = (process.env.HF_API_KEY || "").trim();
-        if (!hfToken) {
-          throw new Error("HF_API_KEY is not configured in Vercel environment variables");
+        const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+        const apiToken = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
+        if (!accountId || !apiToken) {
+          throw new Error("CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN is missing in Vercel");
         }
-        stagedImage = await generateWithHuggingFace(hfToken, stagingPrompt, mimeType, base64Data);
+        stagedImage = await generateWithCloudflare(accountId, apiToken, stagingPrompt, buffer);
       }
     } catch (aiError) {
       console.error("[AI_GENERATION_ERROR]", aiError.message);
       return new NextResponse(aiError.message, { status: 502 });
     }
 
-    // Списываем кредиты только после того, как картинка успешно сгенерирована
     if (!isUsingCustomKey && cost > 0) {
       await UserService.deductCredits(session.user.id, cost);
     }
