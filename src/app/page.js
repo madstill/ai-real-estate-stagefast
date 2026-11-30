@@ -230,9 +230,20 @@ export default function RoomStagerPage() {
       if (res.ok) {
         const data = await res.json();
         
-        const pollInterval = setInterval(async () => {
+const pollInterval = setInterval(async () => {
           try {
-            const statusRes = await fetch(`/api/rooms?id=${data.roomId}`); if (statusRes.ok) { const room = await statusRes.json(); if (room.status === "completed") { clearInterval(pollInterval); clearInterval(timerInterval); setStagedImage(room.stagedImage); setStagedRoomId(room.id); setStagingStatus("success");  // Update URL parameters and reload to refresh credits cleanly while keeping custom details visible! setTimeout(() => { window.history.pushState(null, "", `/?id=${room.id}`);
+            const statusRes = await fetch(`/api/rooms?id=${data.roomId}`);
+            if (statusRes.ok) {
+              const room = await statusRes.json();
+              if (room.status === "completed") {
+                clearInterval(pollInterval);
+                clearInterval(timerInterval);
+                setStagedImage(room.stagedImage);
+                setStagedRoomId(room.id);
+                setStagingStatus("success");
+
+                setTimeout(() => {
+                  window.history.pushState(null, "", `/?id=${room.id}`);
                   window.location.reload();
                 }, 1500);
               } else if (room.status === "failed") {
@@ -240,6 +251,12 @@ export default function RoomStagerPage() {
                 clearInterval(timerInterval);
                 setStagingStatus("error");
                 setStagingError("Virtual staging failed on the AI server.");
+              }
+            }
+          } catch (e) {
+            console.error("Client polling error:", e);
+          }
+        }, 2000);
               }
             }
           } catch (e) {
