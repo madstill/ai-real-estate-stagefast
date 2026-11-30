@@ -6,18 +6,26 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="w-full border-t border-divider/40 bg-bg-page py-6 text-center text-xs text-secondary-text mt-auto">
+    <footer className="w-full border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500 mt-auto">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          &copy; {currentYear} AI SaaS Studio. All rights reserved.
+          &copy; {currentYear} StageFast.co. All rights reserved.
         </div>
-        <div className="flex gap-4">
-          <Link href="/terms" className="hover:text-primary-text transition-colors">
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <Link href="/pricing" className="hover:text-slate-900 transition-colors">
+            Pricing
+          </Link>
+          <span className="opacity-30">•</span>
+          <Link href="/terms" className="hover:text-slate-900 transition-colors">
             Terms of Service
           </Link>
           <span className="opacity-30">•</span>
-          <Link href="/privacy" className="hover:text-primary-text transition-colors">
+          <Link href="/privacy" className="hover:text-slate-900 transition-colors">
             Privacy Policy
+          </Link>
+          <span className="opacity-30">•</span>
+          <Link href="/refunds" className="hover:text-slate-900 transition-colors">
+            Refund Policy
           </Link>
         </div>
       </div>
