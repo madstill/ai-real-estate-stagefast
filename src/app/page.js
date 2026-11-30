@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useSession, signIn } from "next-auth/react";
+import Link from "next/link";
 import {
   FaUpload, FaSpinner, FaMagic, FaDownload, FaShareAlt,
   FaHome, FaImages, FaChevronRight, FaArrowLeft, FaArrowRight,
@@ -112,7 +113,7 @@ export default function RoomStagerPage() {
   const resetPrompt = () => {
     const roomName = ROOM_TYPES.find(t => t.id === selectedRoom)?.name || "Room";
     const styleName = STYLES.find(s => s.id === selectedStyle)?.name || "Modern Minimal";
-    const newPrompt = `Virtually stage this empty vacant space, transforming it into a photorealistic, fully furnished ${roomName} with a premium ${styleName} design. Include elegant matching furniture, wall decor, indoor plants, and warm ambient lighting. Professional interior design, high resolution, clean architectural staging.`;
+    const newPrompt = `Virtually stage this empty vacant space, transforming it into a photorealistic, fully furnished ${roomName} with a premium${styleName} design. Include elegant matching furniture, wall decor, indoor plants, and warm ambient lighting. Professional interior design, high resolution, clean architectural staging.`;
     setUserPrompt(newPrompt);
     lastGenerated.current = newPrompt;
   };
@@ -120,7 +121,7 @@ export default function RoomStagerPage() {
   useEffect(() => {
     const roomName = ROOM_TYPES.find(t => t.id === selectedRoom)?.name || "Room";
     const styleName = STYLES.find(s => s.id === selectedStyle)?.name || "Modern Minimal";
-    const newPrompt = `Virtually stage this empty vacant space, transforming it into a photorealistic, fully furnished ${roomName} with a premium ${styleName} design. Include elegant matching furniture, wall decor, indoor plants, and warm ambient lighting. Professional interior design, high resolution, clean architectural staging.`;
+    const newPrompt = `Virtually stage this empty vacant space, transforming it into a photorealistic, fully furnished ${roomName} with a premium${styleName} design. Include elegant matching furniture, wall decor, indoor plants, and warm ambient lighting. Professional interior design, high resolution, clean architectural staging.`;
     
     if (!userPrompt || userPrompt === lastGenerated.current) {
       setUserPrompt(newPrompt);
@@ -231,19 +232,7 @@ export default function RoomStagerPage() {
         
         const pollInterval = setInterval(async () => {
           try {
-            const statusRes = await fetch(`/api/rooms?id=${data.roomId}`);
-            if (statusRes.ok) {
-              const room = await statusRes.json();
-              if (room.status === "completed") {
-                clearInterval(pollInterval);
-                clearInterval(timerInterval);
-                setStagedImage(room.stagedImage);
-                setStagedRoomId(room.id);
-                setStagingStatus("success");
-                
-                // Update URL parameters and reload to refresh credits cleanly while keeping custom details visible!
-                setTimeout(() => {
-                  window.history.pushState(null, "", `/?id=${room.id}`);
+            const statusRes = await fetch(`/api/rooms?id=${data.roomId}`); if (statusRes.ok) { const room = await statusRes.json(); if (room.status === "completed") { clearInterval(pollInterval); clearInterval(timerInterval); setStagedImage(room.stagedImage); setStagedRoomId(room.id); setStagingStatus("success");  // Update URL parameters and reload to refresh credits cleanly while keeping custom details visible! setTimeout(() => { window.history.pushState(null, "", `/?id=${room.id}`);
                   window.location.reload();
                 }, 1500);
               } else if (room.status === "failed") {
@@ -386,192 +375,4 @@ export default function RoomStagerPage() {
                       <span>{style.emoji}</span>
                       <span className="font-bold truncate">{style.name}</span>
                     </div>
-                    <span className={`text-[9px] truncate mt-0.5 max-w-full ${isSelected ? "text-indigo-500 font-medium" : "text-slate-400"}`}>
-                      {style.desc}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {/* 4. Dynamic AI Staging Prompt (Editable) */}
-          <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <label className="block text-[11px] font-bold text-slate-400">
-                4. AI Staging Prompt (Editable)
-              </label>
-              <button 
-                onClick={resetPrompt} 
-                className="text-[9px] font-bold text-indigo-600 hover:text-indigo-850 cursor-pointer"
-                type="button"
-              >
-                Reset Default
-              </button>
-            </div>
-            <textarea
-              value={userPrompt}
-              onChange={(e) => setUserPrompt(e.target.value)}
-              rows={4}
-              className="w-full bg-white border border-slate-200 rounded px-3 py-2 text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 resize-none transition-all leading-normal"
-              placeholder="e.g. Virtually stage this empty space..."
-            />
-          </div>
-        </div>
-        {/* Staging Trigger footer CTA */}
-        <div className="p-5 border-t border-slate-100 bg-white flex-shrink-0 space-y-3">
-          <button
-            onClick={handleStageRoom}
-            disabled={stagingStatus === "staging" || isUploading}
-            className="w-full bg-slate-950 hover:bg-slate-800 text-white rounded py-3 text-xs font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer shadow-md shadow-slate-100"
-          >
-            {stagingStatus === "staging" ? (
-              <>
-                <FaSpinner className="animate-spin text-xs text-white" />
-                <span>Staging Room… ({stagingTimer}s)</span>
-              </>
-            ) : (
-              <>
-                <FaMagic className="text-xs text-indigo-400" />
-                <span>Stage Room with AI</span>
-              </>
-            )}
-          </button>
-          <div className="flex items-center justify-between text-[9px] font-semibold text-slate-400 px-1">
-            <span>Staging Cost: 6 Credits</span>
-            <span className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 border border-amber-100 rounded-full px-1.5 py-0.5">
-              <FaCoins className="text-amber-400" /> Free with active credits
-            </span>
-          </div>
-          {/* Staging status flags */}
-          {stagingStatus === "error" && (
-            <p className="text-[10px] text-red-600 bg-red-50 border border-red-100 rounded px-3.5 py-2.5 flex items-start gap-2 shadow-inner">
-              <FaExclamationTriangle className="text-red-400 flex-shrink-0 mt-0.5" />
-              <span>{stagingError || "Database / Staging error occurred."}</span>
-            </p>
-          )}
-        </div>
-      </div>
-      {/* ─── RIGHT: Before/After Sliding Viewer ────────────────────────────────── */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Preview Toolbar */}
-        <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 flex-shrink-0">
-          <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-bold text-slate-900 leading-none">Before &amp; After Staged Viewer</h2>
-            <p className="text-[10px] text-slate-400 mt-1">Drag the vertical bar horizontally to preview furnishings</p>
-          </div>
-          {/* Quick Download / Share */}
-          {stagedImage && (
-            <button
-              onClick={handleDownload}
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded hover:bg-slate-100 hover:text-slate-800 transition-all cursor-pointer"
-            >
-              <FaDownload className="text-[10px]" /> Download
-            </button>
-          )}
-        </div>
-        {/* Main interactive panel */}
-        <div className="flex-1 p-5 flex flex-col justify-center items-center overflow-y-auto max-w-4xl mx-auto w-full space-y-2">
-          {/* Interactive Draggable Slider */}
-          <div
-            ref={sliderRef}
-            onMouseMove={handleMouseMove}
-            onTouchMove={handleTouchMove}
-            className="relative w-full aspect-[1/1] rounded overflow-hidden border border-slate-200 bg-slate-900 shadow-xl select-none"
-            style={{ touchAction: "none" }}
-          >
-            {/* 1. Behind Layer: Staged (After) Image */}
-            {stagedImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={stagedImage}
-                alt="Staged Furnished Room"
-                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-              />
-            ) : stagingStatus === "staging" ? (
-              /* If staging is in progress, show generating loading screen */
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-8 bg-slate-900 text-slate-300">
-                <FaSpinner className="animate-spin text-3xl text-indigo-500 mb-4" />
-                <p className="text-sm font-bold text-white">Generating staged layout...</p>
-                <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">Our AI agent is analyzing the vacant space dimensions to stage custom premium furnishings matching {selectedStyle} style...</p>
-              </div>
-            ) : (
-              /* If not staging yet, show original image as placeholder on the right side as well */
-              originalImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={originalImage}
-                  alt="Empty Room Placeholder"
-                  className="absolute inset-0 w-full h-full object-cover pointer-events-none opacity-40 filter grayscale"
-                />
-              ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-8 bg-slate-900 text-slate-300">
-                  <p className="text-sm font-bold text-white">No room photo uploaded</p>
-                  <p className="text-xs text-slate-400 mt-1">Upload a vacant room photo to begin staging</p>
-                </div>
-              )
-            )}
-            {/* 2. Top Layer: Original (Before) Image, polygon clipped */}
-            {originalImage && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={originalImage}
-                alt="Empty Vacant Room"
-                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                style={{
-                  clipPath: `polygon(0 0, ${sliderPosition}% 0, ${sliderPosition}% 100%, 0 100%)`
-                }}
-              />
-            )}
-            {/* Draggable vertical bar separator handle */}
-            <div
-              onMouseDown={handleMouseDown}
-              onTouchStart={handleMouseDown}
-              className="absolute top-0 bottom-0 w-1 bg-white cursor-ew-resize select-none z-10 slider-handle shadow-2xl flex items-center justify-center"
-              style={{ left: `${sliderPosition}%`, transform: "translateX(-50%)" }}
-            >
-              <div className="h-9 w-9 rounded-full flex-shrink-0 bg-indigo-600 border-2 border-white shadow-lg flex items-center justify-center text-white text-[10px] gap-1 hover:scale-105 active:scale-95 transition-transform">
-                <FaArrowLeft />
-                <FaArrowRight />
-              </div>
-            </div>
-            {/* Before / After Label Badges */}
-            <div className="absolute top-4 left-4 bg-slate-900/60 backdrop-blur-sm border border-slate-800 text-white text-[9px] font-bold px-2.5 py-1 rounded-md z-20 shadow">
-              Before (Empty)
-            </div>
-            <div className="absolute top-4 right-4 bg-indigo-600/80 backdrop-blur-sm border border-indigo-500 text-white text-[9px] font-bold px-2.5 py-1 rounded-md z-20 shadow">
-              After (Staged)
-            </div>
-          </div>
-          {/* 3. Example Staged Showcase gallery */}
-          <div className="w-full bg-white border border-slate-100 rounded p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-slate-400 mb-3.5">
-              Interactive Examples Gallery
-            </h3>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex.id}
-                  onClick={() => loadExample(ex)}
-                  className="flex items-center gap-3 p-2.5 border border-slate-150 rounded hover:border-indigo-300 hover:bg-slate-50/50 text-left transition-all group cursor-pointer"
-                >
-                  <div className="h-10 w-10 bg-slate-100 rounded overflow-hidden border border-slate-200/50 flex-shrink-0 flex items-center justify-center font-bold text-slate-400">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={ex.after} alt={ex.name} className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
-                  </div>
-                  
-                  <div className="min-w-0">
-                    <h4 className="text-[11px] font-bold text-slate-800 truncate leading-snug group-hover:text-indigo-600">
-                      {ex.name}
-                    </h4>
-                    <p className="text-[9px] text-slate-400 mt-0.5">{ex.type} • {ex.style}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+                    <span className={`text-[9px] truncate mt-0.5 max-w-full ${isSelected ? "text-indigo-500 font-medium" : "text-
