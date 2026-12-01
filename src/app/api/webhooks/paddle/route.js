@@ -1,10 +1,21 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 const globalForPrisma = globalThis;
-const prisma = globalForPrisma.prisma || new PrismaClient();
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+
+function getPrisma() {
+  if (!globalForPrisma.prismaPaddle) {
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const adapter = new PrismaPg(pool);
+    globalForPrisma.prismaPaddle = new PrismaClient({ adapter });
+  }
+  return globalForPrisma.prismaPaddle;
+}
 
 const PRICE_TO_CREDITS = {
   pri_01m8r9mbrrm8vy60z6j5ne0v3m: 100,  // Basic Pack ($9)
@@ -48,6 +59,7 @@ function verifyPaddleSignature(rawBody, signatureHeader, secretKey) {
 
 export async function POST(req) {
   try {
+    const prisma = getPrisma();
     const rawBody = await req.text();
     const signatureHeader = req.headers.get("paddle-signature");
     const secretKey = process.env.PADDLE_WEBHOOK_SECRET;
