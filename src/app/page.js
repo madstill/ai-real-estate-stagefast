@@ -191,7 +191,10 @@ export default function RoomStagerPage() {
     setStagingStatus("staging");
     setStagingError("");
     setStagingTimer(15);
-    document.getElementById("result-viewer")?.scrollIntoView({ behavior: "smooth" });
+
+    setTimeout(() => {
+      document.getElementById("result-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 100);
 
     const timer = setInterval(() => setStagingTimer((t) => (t > 1 ? t - 1 : 1)), 1000);
 
@@ -278,9 +281,9 @@ export default function RoomStagerPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row bg-slate-50 pt-16 md:pt-0">
-      {/* LEFT (BOTTOM ON MOBILE): Controls */}
-      <div className="order-2 md:order-1 w-full md:w-[400px] border-t md:border-t-0 md:border-r border-slate-200 bg-white flex flex-col flex-shrink-0">
+    <div className="w-full min-h-screen flex flex-col md:flex-row bg-slate-50 pt-16 pb-12">
+      {/* LEFT (FIRST ON MOBILE): Studio Controls */}
+      <div className="w-full md:w-[400px] border-b md:border-b-0 md:border-r border-slate-200 bg-white flex flex-col flex-shrink-0">
         <div className="px-5 py-4 border-b border-slate-100 space-y-3">
           <div>
             <h1 className="text-base font-bold text-slate-900 flex items-center gap-1.5 leading-none">
@@ -431,8 +434,8 @@ export default function RoomStagerPage() {
         </div>
       </div>
 
-      {/* RIGHT (TOP ON MOBILE): Before/After Viewer */}
-      <div id="result-viewer" className="order-1 md:order-2 flex-1 flex flex-col">
+      {/* RIGHT (BELOW CONTROLS ON MOBILE): Before/After Viewer */}
+      <div id="result-viewer" className="flex-1 flex flex-col scroll-mt-16">
         <div className="px-4 sm:px-5 py-3.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xs sm:text-sm font-bold text-slate-900 leading-none">Before &amp; After Staged Viewer</h2>
@@ -505,7 +508,10 @@ export default function RoomStagerPage() {
                 <button
                   key={ex.id}
                   type="button"
-                  onClick={() => loadExample(ex)}
+                  onClick={() => {
+                    loadExample(ex);
+                    document.getElementById("result-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
                   className="flex items-center gap-3 p-2.5 border border-slate-200/70 rounded-lg hover:border-indigo-300 text-left cursor-pointer"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
