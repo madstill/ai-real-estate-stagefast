@@ -3,6 +3,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import AnalyticsTracker from "../components/AnalyticsTracker";
 import config from "@/lib/config";
 
 const inter = Inter({
@@ -68,6 +69,7 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-screen w-full flex flex-col antialiased bg-bg-page text-primary-text font-sans overflow-x-hidden">
         <Providers>
+          <AnalyticsTracker />
           <Navbar />
           <div className="flex-1 flex flex-col min-h-0">{children}</div>
           <Footer />
