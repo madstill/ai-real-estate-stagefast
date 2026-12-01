@@ -281,7 +281,7 @@ export default function RoomStagerPage() {
   };
 
   return (
-    <div className="w-full min-h-screen flex flex-col md:flex-row bg-slate-50 pt-16 pb-12">
+    <div className="w-full min-h-screen flex flex-col md:flex-row bg-slate-50 pb-12">
       {/* LEFT (FIRST ON MOBILE): Studio Controls */}
       <div className="w-full md:w-[400px] border-b md:border-b-0 md:border-r border-slate-200 bg-white flex flex-col flex-shrink-0">
         <div className="px-5 py-4 border-b border-slate-100 space-y-3">
@@ -435,7 +435,7 @@ export default function RoomStagerPage() {
       </div>
 
       {/* RIGHT (BELOW CONTROLS ON MOBILE): Before/After Viewer */}
-      <div id="result-viewer" className="flex-1 flex flex-col scroll-mt-16">
+      <div id="result-viewer" className="flex-1 flex flex-col scroll-mt-4">
         <div className="px-4 sm:px-5 py-3.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xs sm:text-sm font-bold text-slate-900 leading-none">Before &amp; After Staged Viewer</h2>
