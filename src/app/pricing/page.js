@@ -1,40 +1,106 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { initializePaddle } from "@paddle/paddle-js";
 import Footer from "@/components/Footer";
 import { FaCheck, FaInfoCircle } from "react-icons/fa";
-import axios from "axios";
 import toast, { Toaster } from "react-hot-toast";
 
 const PLANS = [
-  { id: "basic", name: "Basic Pack", price: "$5", credits: 100, description: "Perfect for testing custom prompts and exploring styles." },
-  { id: "standard", name: "Standard Pack", price: "$10", credits: 250, description: "Ideal for regular creators wanting high resolution outputs." },
-  { id: "pro", name: "Professional Pack", price: "$20", credits: 600, description: "Designed for power users demanding batch exports and high speed.", popular: true },
-  { id: "business", name: "Business Pack", price: "$50", credits: 2000, description: "Maximum value pack for agency workflows and large volume generations." }
+  {
+    id: "basic",
+    priceId: "pri_01m8r9mbrrm8vy60z6j5ne0v3m",
+    name: "Basic Pack",
+    price: "$9",
+    credits: 100,
+    description: "Perfect for testing virtual staging styles on 1–2 properties (~16 room renders)."
+  },
+  {
+    id: "standard",
+    priceId: "pri_01m8r9mwrbzvmjsv9rm2a9byz9",
+    name: "Standard Pack",
+    price: "$19",
+    credits: 250,
+    description: "Ideal for real estate agents staging multiple listings (~41 room renders)."
+  },
+  {
+    id: "pro",
+    priceId: "pri_01m8r9n7pe6yax66scceg39z14",
+    name: "Professional Pack",
+    price: "$39",
+    credits: 600,
+    description: "Best value for active realtors and photographers (100 full room renders).",
+    popular: true
+  },
+  {
+    id: "business",
+    priceId: "pri_01m8r9np68x4h0qz2pbmbwj679",
+    name: "Business Pack",
+    price: "$99",
+    credits: 2000,
+    description: "High-volume package for brokerages and staging agencies (~333 room renders)."
+  }
 ];
 
 export default function Pricing() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
+  const [paddle, setPaddle] = useState(null);
   const [loadingPlan, setLoadingPlan] = useState(null);
 
-  const handleCheckout = async (planId) => {
-    if (status !== "authenticated") {
-      toast.error("You must sign in with Google to purchase credit packages.");
+  useEffect(() => {
+    const token = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
+    if (!token) return;
+
+    initializePaddle({
+      environment: "production",
+      token,
+      eventCallback: (event) => {
+        if (event.name === "checkout.completed") {
+          toast.success("Payment successful! Your credits will be added within seconds.");
+          setTimeout(() => {
+            update();
+          }, 2500);
+        }
+      }
+    }).then((paddleInstance) => {
+      if (paddleInstance) {
+        setPaddle(paddleInstance);
+      }
+    });
+  }, [update]);
+
+  const handleCheckout = (plan) => {
+    if (status !== "authenticated" || !session?.user?.email) {
+      toast.error("Please sign in with Google first to purchase credit packs.");
       return;
     }
 
-    setLoadingPlan(planId);
+    if (!paddle) {
+      toast.error("Payment system is still initializing. Please try again in a moment.");
+      return;
+    }
+
+    setLoadingPlan(plan.id);
     try {
-      const { data } = await axios.post("/api/checkout", { planId });
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error("No redirection URL returned");
-      }
+      paddle.Checkout.open({
+        items: [{ priceId: plan.priceId, quantity: 1 }],
+        customer: {
+          email: session.user.email
+        },
+        customData: {
+          userEmail: session.user.email,
+          ...(session.user.id ? { userId: session.user.id } : {})
+        },
+        settings: {
+          displayMode: "overlay",
+          theme: "dark",
+          locale: "en"
+        }
+      });
     } catch (err) {
-      console.error(err);
-      toast.error(err.response?.data?.error || "Failed to trigger Stripe checkout session.");
+      console.error("Paddle checkout error:", err);
+      toast.error("Failed to open checkout window.");
     } finally {
       setLoadingPlan(null);
     }
@@ -50,9 +116,9 @@ export default function Pricing() {
             <FaInfoCircle className="text-primary text-xs" />
             <span className="text-[10px] font-black text-primary uppercase tracking-widest">Pricing Plans</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight uppercase">Buy Credits Packs</h1>
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight uppercase">Buy Staging Credits</h1>
           <p className="text-xs sm:text-sm text-secondary-text max-w-lg leading-relaxed">
-            Purchase flexible credit packages to perform high-resolution predictions. Keep all profits — we handle AI infrastructure.
+            Pay-as-you-go credit packs for instant AI virtual staging and interior redesign. Credits never expire.
           </p>
         </div>
 
@@ -76,37 +142,37 @@ export default function Pricing() {
                   <h3 className="text-sm font-extrabold uppercase tracking-wide text-primary-text">{plan.name}</h3>
                   <p className="text-2xl font-black tracking-tight text-white">{plan.price}</p>
                 </div>
-                
+
                 <div className="text-xs bg-bg-page/50 border border-divider/30 p-3 rounded text-center font-extrabold text-primary">
-                  {plan.credits} Art Credits
+                  {plan.credits} Staging Credits
                 </div>
 
                 <p className="text-xs text-secondary-text leading-relaxed font-medium min-h-[3rem]">{plan.description}</p>
-                
+
                 <ul className="space-y-2 border-t border-divider/30 pt-4 text-xs font-semibold text-secondary-text">
                   <li className="flex items-center gap-2">
                     <FaCheck className="text-primary text-[10px]" />
-                    <span>Dynamic aspect ratios</span>
+                    <span>All room types &amp; interior styles</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <FaCheck className="text-primary text-[10px]" />
-                    <span>HD image downloads</span>
+                    <span>High-resolution MLS-ready downloads</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <FaCheck className="text-primary text-[10px]" />
-                    <span>No subscription required</span>
+                    <span>One-time payment, no subscription</span>
                   </li>
                 </ul>
               </div>
 
               <button
-                onClick={() => handleCheckout(plan.id)}
+                onClick={() => handleCheckout(plan)}
                 disabled={loadingPlan !== null}
                 className={`w-full py-3 rounded-full text-xs font-bold transition-all shadow-md cursor-pointer select-none active:scale-[0.98] ${
                   plan.popular ? "bg-primary text-white hover:bg-primary-hover shadow-primary/15" : "bg-bg-page hover:bg-bg-card text-primary-text border border-divider"
                 }`}
               >
-                {loadingPlan === plan.id ? "Loading checkout..." : "Purchase Credits"}
+                {loadingPlan === plan.id ? "Opening checkout..." : "Purchase Credits"}
               </button>
             </div>
           ))}
