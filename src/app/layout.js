@@ -64,14 +64,16 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${outfit.variable} min-h-full w-full`}
+      className={`${inter.variable} ${outfit.variable} !h-auto min-h-full w-full`}
       data-theme={theme}
     >
-      <body className="min-h-screen w-full flex flex-col antialiased bg-bg-page text-primary-text font-sans overflow-x-hidden">
+      <body className="!h-auto min-h-screen w-full flex flex-col antialiased bg-bg-page text-primary-text font-sans">
         <Providers>
           <AnalyticsTracker />
           <Navbar />
-          <div className="flex-1 flex flex-col min-h-0">{children}</div>
+          <main className="flex-1 flex flex-col w-full overflow-x-clip">
+            {children}
+          </main>
           <Footer />
         </Providers>
       </body>
