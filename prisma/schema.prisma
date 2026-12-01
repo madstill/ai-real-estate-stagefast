@@ -35,16 +35,17 @@ model Session {
 }
 
 model User {
-  id            String             @id @default(cuid())
-  name          String?
-  email         String?            @unique
-  emailVerified DateTime?
-  image         String?
-  credits       Int                @default(10)
-  customApiKey  String?            @db.Text
-  accounts      Account[]
-  sessions      Session[]
-  stagedRooms   StagedRoom[]
+  id                  String               @id @default(cuid())
+  name                String?
+  email               String?              @unique
+  emailVerified       DateTime?
+  image               String?
+  credits             Int                  @default(10)
+  customApiKey        String?              @db.Text
+  accounts            Account[]
+  sessions            Session[]
+  stagedRooms         StagedRoom[]
+  paymentTransactions PaymentTransaction[]
 }
 
 model StagedRoom {
@@ -60,6 +61,19 @@ model StagedRoom {
   updateTime    DateTime  @updatedAt
   userId        String
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PaymentTransaction {
+  id                  String   @id @default(cuid())
+  paddleTransactionId String   @unique
+  priceId             String
+  creditsAdded        Int
+  amount              String?
+  currency            String   @default("USD")
+  status              String   @default("completed")
+  createdAt           DateTime @default(now())
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model VerificationToken {
