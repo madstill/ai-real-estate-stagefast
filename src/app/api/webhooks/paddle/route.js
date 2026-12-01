@@ -99,4 +99,34 @@ export async function POST(req) {
 
     if (!user) {
       console.error("User not found for Paddle transaction:", paddleTransactionId, tx.custom_data);
-      return NextResponse.json({ error: "User not found" }, { status:
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    await prisma.$transaction([
+      prisma.paymentTransaction.create({
+        data: {
+          paddleTransactionId,
+          priceId,
+          creditsAdded: totalCreditsToAdd,
+          amount: tx.details?.totals?.total || null,
+          currency: tx.currency_code || "USD",
+          status: "completed",
+          userId: user.id
+        }
+      }),
+      prisma.user.update({
+        where: { id: user.id },
+        data: {
+          credits: {
+            increment: totalCreditsToAdd
+          }
+        }
+      })
+    ]);
+
+    return NextResponse.json({ received: true, creditsAdded: totalCreditsToAdd }, { status: 200 });
+  } catch (error) {
+    console.error("Paddle webhook processing error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
