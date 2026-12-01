@@ -4,22 +4,22 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
+  provider = "postgresql"
 }
 
 model Account {
-  id                 String  @id @default(cuid())
-  userId             String
-  type               String
-  provider           String
-  providerAccountId  String
-  refresh_token      String?  @db.Text
-  access_token       String?  @db.Text
-  expires_at         Int?
-  token_type         String?
-  scope              String?
-  id_token           String?  @db.Text
-  session_state      String?
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -42,6 +42,7 @@ model User {
   image               String?
   credits             Int                  @default(10)
   customApiKey        String?              @db.Text
+  createdAt           DateTime             @default(now())
   accounts            Account[]
   sessions            Session[]
   stagedRooms         StagedRoom[]
@@ -49,18 +50,18 @@ model User {
 }
 
 model StagedRoom {
-  id            String    @id @default(cuid())
-  roomType      String    // Living Room, Bedroom, Kitchen, etc.
-  designStyle   String    // Modern, Scandinavian, Boho, Industrial, etc.
-  originalImage String    @db.Text
-  stagedImage   String    @db.Text
-  userPrompt    String?   @db.Text
-  status        String    @default("completed") // generating, completed, failed
+  id            String   @id @default(cuid())
+  roomType      String
+  designStyle   String
+  originalImage String   @db.Text
+  stagedImage   String   @db.Text
+  userPrompt    String?  @db.Text
+  status        String   @default("completed")
   requestId     String?
-  createTime    DateTime  @default(now())
-  updateTime    DateTime  @updatedAt
+  createTime    DateTime @default(now())
+  updateTime    DateTime @updatedAt
   userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model PaymentTransaction {
@@ -74,6 +75,25 @@ model PaymentTransaction {
   createdAt           DateTime @default(now())
   userId              String
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PageVisit {
+  id        String   @id @default(cuid())
+  visitorId String
+  path      String
+  referrer  String?  @db.Text
+  utmSource String?
+  ip        String?
+  country   String?
+  city      String?
+  device    String?
+  browser   String?
+  os        String?
+  userEmail String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([visitorId])
 }
 
 model VerificationToken {
