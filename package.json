@@ -11,9 +11,10 @@
   },
   "dependencies": {
     "@next-auth/prisma-adapter": "^1.0.7",
+    "@paddle/paddle-js": "^1.6.2",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
-    "@stripe/stripe-js": "^9.6.0",
+    "axios": "^1.16.1",
     "clsx": "^2.1.1",
     "dotenv": "^17.4.2",
     "next": "16.2.6",
@@ -22,11 +23,9 @@
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "react-hot-toast": "^2.5.2",
     "react-icons": "^5.6.0",
-    "stripe": "^22.1.1",
-    "tailwind-merge": "^3.6.0",
-    "axios": "^1.16.1",
-    "react-hot-toast": "^2.5.2"
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
