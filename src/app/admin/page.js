@@ -13,6 +13,22 @@ import toast, { Toaster } from "react-hot-toast";
 
 const ADMIN_EMAIL = "madstillquad@gmail.com";
 
+function CountryFlag({ code }) {
+  const clean = typeof code === "string" ? code.trim().toLowerCase() : "";
+  if (!/^[a-z]{2}$/.test(clean)) {
+    return <FaGlobe className="text-secondary-text text-xs shrink-0" />;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`https://flagcdn.com/w40/${clean}.png`}
+      alt={clean.toUpperCase()}
+      className="w-4 h-3 object-cover rounded-[2px] border border-black/10 shrink-0"
+      loading="lazy"
+    />
+  );
+}
+
 export default function AdminDashboardPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
@@ -376,8 +392,8 @@ export default function AdminDashboardPage() {
                       <td className="py-2.5 px-4 font-bold text-primary">{v.path}</td>
                       <td className="py-2.5 px-4 max-w-[180px] truncate text-secondary-text">{v.utmSource ? `UTM: ${v.utmSource}` : v.referrer || "Direct"}</td>
                       <td className="py-2.5 px-4 whitespace-nowrap font-semibold">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="text-base leading-none">{v.countryFlag || "🌐"}</span>
+                        <span className="inline-flex items-center gap-2">
+                          <CountryFlag code={v.country} />
                           <span>{v.country || "Unknown"}{v.city ? `, ${v.city}` : ""}</span>
                         </span>
                       </td>
@@ -453,8 +469,8 @@ function BreakdownCard({ title, icon, items, totalUnique, showFlag = false }) {
             return (
               <div key={item.name} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="truncate max-w-[55%] inline-flex items-center gap-1.5">
-                    {showFlag && <span className="text-base leading-none">{item.flag || "🌐"}</span>}
+                  <span className="truncate max-w-[55%] inline-flex items-center gap-2">
+                    {showFlag && <CountryFlag code={item.name} />}
                     <span className="truncate">{item.name}</span>
                   </span>
                   <span className="text-secondary-text whitespace-nowrap text-[11px]">
