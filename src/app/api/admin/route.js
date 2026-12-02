@@ -6,7 +6,6 @@ import { PrismaClient } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-// Только эти email имеют доступ к админке
 const ADMIN_EMAILS = ["madstillquad@gmail.com"];
 
 const globalForPrisma = globalThis;
@@ -37,6 +36,15 @@ function getDateFilter(range) {
   return null;
 }
 
+function countryToFlag(countryCode) {
+  if (!countryCode || typeof countryCode !== "string") return "🌐";
+  const code = countryCode.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return "🌐";
+  return String.fromCodePoint(
+    ...[...code].map((char) => 127397 + char.charCodeAt(0))
+  );
+}
+
 export async function GET(req) {
   try {
     const admin = await authorizeAdmin();
@@ -51,7 +59,7 @@ export async function GET(req) {
 
     const prisma = getPrisma();
 
-    // 1. Визиты за выбранный период
+    // 1. Візити за обраний період
     const visits = await prisma.pageVisit.findMany({
       where: visitWhere,
       orderBy: { createdAt: "desc" },
@@ -61,23 +69,40 @@ export async function GET(req) {
     const totalPageviews = visits.length;
     const uniqueVisitors = new Set(visits.map((v) => v.visitorId)).size;
 
-    // Группировка по странам, источникам, устройствам, браузерам, страницам
-    const countBy = (arr, getter) => {
+    // Групування з окремим підрахунком унікальних відвідувачів та всіх переглядів
+    const countMetricsBy = (arr, getter) => {
       const map = {};
       for (const item of arr) {
         const key = getter(item) || "Direct / Unknown";
-        map[key] = (map[key] || 0) + 1;
+        if (!map[key]) {
+          map[key] = { views: 0, visitors: new Set() };
+        }
+        map[key].views += 1;
+        if (item.visitorId) {
+          map[key].visitors.add(item.visitorId);
+        }
       }
       return Object.entries(map)
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count);
+        .map(([name, data]) => ({
+          name,
+          unique: data.visitors.size,
+          views: data.views,
+          count: data.views, // зворотна сумісність
+        }))
+        .sort((a, b) => b.unique - a.unique || b.views - a.views);
     };
 
-    const topCountries = countBy(visits, (v) => v.country).slice(0, 10);
-    const topDevices = countBy(visits, (v) => v.device);
-    const topBrowsers = countBy(visits, (v) => v.browser);
-    const topPages = countBy(visits, (v) => v.path).slice(0, 10);
-    const topSources = countBy(visits, (v) => {
+    const topCountries = countMetricsBy(visits, (v) => v.country)
+      .slice(0, 15)
+      .map((item) => ({
+        ...item,
+        flag: countryToFlag(item.name),
+      }));
+
+    const topDevices = countMetricsBy(visits, (v) => v.device);
+    const topBrowsers = countMetricsBy(visits, (v) => v.browser);
+    const topPages = countMetricsBy(visits, (v) => v.path).slice(0, 10);
+    const topSources = countMetricsBy(visits, (v) => {
       if (v.utmSource) return `UTM: ${v.utmSource}`;
       if (!v.referrer) return "Direct / Bookmark";
       try {
@@ -89,7 +114,7 @@ export async function GET(req) {
       }
     }).slice(0, 10);
 
-    // 2. Пользователи (CRM)
+    // 2. Користувачі (CRM)
     const users = await prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -127,7 +152,7 @@ export async function GET(req) {
       };
     });
 
-    // 3. Транзакции Paddle
+    // 3. Транзакції Paddle
     const transactions = await prisma.paymentTransaction.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -143,7 +168,7 @@ export async function GET(req) {
       return sum + (isNaN(num) ? 0 : num);
     }, 0);
 
-    // 4. Генерации комнат (всего и последние 24)
+    // 4. Генерації кімнат
     const [totalRoomsCount, completedRoomsCount, failedRoomsCount, recentRooms] =
       await Promise.all([
         prisma.stagedRoom.count(),
@@ -159,6 +184,14 @@ export async function GET(req) {
           },
         }),
       ]);
+
+    // Визначаємо, скільки переглядів зробив кожен visitorId за період
+    const visitorViewCounts = {};
+    for (const v of visits) {
+      if (v.visitorId) {
+        visitorViewCounts[v.visitorId] = (visitorViewCounts[v.visitorId] || 0) + 1;
+      }
+    }
 
     return NextResponse.json({
       stats: {
@@ -204,11 +237,13 @@ export async function GET(req) {
       recentVisits: visits.slice(0, 100).map((v) => ({
         id: v.id,
         visitorId: v.visitorId,
+        visitorTotalViews: v.visitorId ? visitorViewCounts[v.visitorId] || 1 : 1,
         path: v.path,
         referrer: v.referrer,
         utmSource: v.utmSource,
         ip: v.ip,
         country: v.country,
+        countryFlag: countryToFlag(v.country),
         city: v.city,
         device: v.device,
         browser: v.browser,
@@ -223,7 +258,7 @@ export async function GET(req) {
   }
 }
 
-// Управление балансом пользователей (начисление / списание кредитов)
+// Управління балансом користувачів
 export async function POST(req) {
   try {
     const admin = await authorizeAdmin();
