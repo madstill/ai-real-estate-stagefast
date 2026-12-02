@@ -145,8 +145,8 @@ export default function AdminDashboardPage() {
 
         {/* KPI */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <KpiCard title="Унікальні візити" value={stats.uniqueVisitors} sub={`Глибина: ${depth} стор.`} icon={<FaUserCheck className="text-indigo-400" />} />
-          <KpiCard title="Перегляди сторінок" value={stats.totalPageviews} sub="За період" icon={<FaEye className="text-sky-400" />} />
+          <KpiCard title="Унікальні переходи" value={stats.uniqueVisitors} sub={`Глибина: ${depth} стор.`} icon={<FaUserCheck className="text-indigo-400" />} />
+          <KpiCard title="Всього переглядів" value={stats.totalPageviews} sub="Усі відкриття сторінок" icon={<FaEye className="text-sky-400" />} />
           <KpiCard title="Акаунти" value={stats.totalUsers} sub={`Платних: ${stats.payingUsers} (${conv}%)`} icon={<FaUsers className="text-violet-400" />} />
           <KpiCard title="Дохід Paddle" value={`$${stats.totalRevenueUsd}`} sub={`Чеків: ${stats.totalTransactions}`} icon={<FaDollarSign className="text-emerald-400" />} green />
           <KpiCard title="AI Генерації" value={stats.totalRoomsCount} sub={`Успішно: ${stats.completedRoomsCount} • Помилок: ${stats.failedRoomsCount}`} icon={<FaMagic className="text-amber-400" />} />
@@ -180,11 +180,37 @@ export default function AdminDashboardPage() {
         {/* Tab 1: Traffic */}
         {activeTab === "overview" && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            <BreakdownCard title="Країни" icon={<FaGlobe className="text-indigo-400" />} items={breakdowns.topCountries} total={stats.totalPageviews} />
-            <BreakdownCard title="Джерела (Referrer / UTM)" icon={<FaExternalLinkAlt className="text-emerald-400" />} items={breakdowns.topSources} total={stats.totalPageviews} />
-            <BreakdownCard title="Сторінки" icon={<FaEye className="text-sky-400" />} items={breakdowns.topPages} total={stats.totalPageviews} />
-            <BreakdownCard title="Пристрої" icon={<FaDesktop className="text-amber-400" />} items={breakdowns.topDevices} total={stats.totalPageviews} />
-            <BreakdownCard title="Браузери" icon={<FaGlobe className="text-violet-400" />} items={breakdowns.topBrowsers} total={stats.totalPageviews} />
+            <BreakdownCard
+              title="Країни"
+              icon={<FaGlobe className="text-indigo-400" />}
+              items={breakdowns.topCountries}
+              totalUnique={stats.uniqueVisitors}
+              showFlag
+            />
+            <BreakdownCard
+              title="Джерела (Referrer / UTM)"
+              icon={<FaExternalLinkAlt className="text-emerald-400" />}
+              items={breakdowns.topSources}
+              totalUnique={stats.uniqueVisitors}
+            />
+            <BreakdownCard
+              title="Сторінки"
+              icon={<FaEye className="text-sky-400" />}
+              items={breakdowns.topPages}
+              totalUnique={stats.uniqueVisitors}
+            />
+            <BreakdownCard
+              title="Пристрої"
+              icon={<FaDesktop className="text-amber-400" />}
+              items={breakdowns.topDevices}
+              totalUnique={stats.uniqueVisitors}
+            />
+            <BreakdownCard
+              title="Браузери"
+              icon={<FaGlobe className="text-violet-400" />}
+              items={breakdowns.topBrowsers}
+              totalUnique={stats.uniqueVisitors}
+            />
           </div>
         )}
 
@@ -333,33 +359,53 @@ export default function AdminDashboardPage() {
                   <th className="py-3 px-4">Сторінка</th>
                   <th className="py-3 px-4">Джерело</th>
                   <th className="py-3 px-4">Країна / Місто</th>
+                  <th className="py-3 px-4">Активність</th>
                   <th className="py-3 px-4">IP</th>
                   <th className="py-3 px-4">Пристрій / Браузер</th>
                   <th className="py-3 px-4">Користувач</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider/50">
-                {recentVisits.map((v) => (
-                  <tr key={v.id}>
-                    <td className="py-2.5 px-4 text-secondary-text whitespace-nowrap">
-                      {new Date(v.createdAt).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
-                    </td>
-                    <td className="py-2.5 px-4 font-bold text-primary">{v.path}</td>
-                    <td className="py-2.5 px-4 max-w-[180px] truncate text-secondary-text">{v.utmSource ? `UTM: ${v.utmSource}` : v.referrer || "Direct"}</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap font-semibold">{v.country}{v.city ? `, ${v.city}` : ""}</td>
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-secondary-text">{v.ip}</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5">
-                        {v.device === "Mobile" ? <FaMobileAlt className="text-amber-400" /> : v.device === "Tablet" ? <FaTabletAlt className="text-sky-400" /> : <FaDesktop className="text-indigo-400" />}
-                        {v.device} • {v.browser} ({v.os})
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-4 text-secondary-text">{v.userEmail || "Гість"}</td>
-                  </tr>
-                ))}
+                {recentVisits.map((v) => {
+                  const viewsCount = v.visitorTotalViews || 1;
+                  return (
+                    <tr key={v.id}>
+                      <td className="py-2.5 px-4 text-secondary-text whitespace-nowrap">
+                        {new Date(v.createdAt).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      </td>
+                      <td className="py-2.5 px-4 font-bold text-primary">{v.path}</td>
+                      <td className="py-2.5 px-4 max-w-[180px] truncate text-secondary-text">{v.utmSource ? `UTM: ${v.utmSource}` : v.referrer || "Direct"}</td>
+                      <td className="py-2.5 px-4 whitespace-nowrap font-semibold">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="text-base leading-none">{v.countryFlag || "🌐"}</span>
+                          <span>{v.country || "Unknown"}{v.city ? `, ${v.city}` : ""}</span>
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        {viewsCount === 1 ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                            Унікальний (1)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                            {viewsCount} перегл.
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-secondary-text">{v.ip}</td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5">
+                          {v.device === "Mobile" ? <FaMobileAlt className="text-amber-400" /> : v.device === "Tablet" ? <FaTabletAlt className="text-sky-400" /> : <FaDesktop className="text-indigo-400" />}
+                          {v.device} • {v.browser} ({v.os})
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-secondary-text">{v.userEmail || "Гість"}</td>
+                    </tr>
+                  );
+                })}
                 {recentVisits.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-secondary-text">
+                    <td colSpan={8} className="py-8 text-center text-secondary-text">
                       Візитів поки не зафіксовано
                     </td>
                   </tr>
@@ -386,24 +432,37 @@ function KpiCard({ title, value, sub, icon, green }) {
   );
 }
 
-function BreakdownCard({ title, icon, items, total }) {
+function BreakdownCard({ title, icon, items, totalUnique, showFlag = false }) {
   return (
     <div className="bg-bg-card border border-divider rounded-xl p-5 space-y-3 shadow-sm">
-      <div className="flex items-center gap-2 text-xs font-black uppercase text-secondary-text">
-        {icon}
-        <span>{title}</span>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs font-black uppercase text-secondary-text">
+          {icon}
+          <span>{title}</span>
+        </div>
+        <span className="text-[10px] font-semibold text-secondary-text">Унік. / Перегл.</span>
       </div>
       {items.length === 0 ? (
         <p className="text-xs text-secondary-text py-3 text-center">Немає даних</p>
       ) : (
         <div className="space-y-2.5">
           {items.map((item) => {
-            const pct = total > 0 ? Math.round((item.count / total) * 100) : 0;
+            const uniqueVal = item.unique ?? item.count ?? 0;
+            const viewsVal = item.views ?? item.count ?? 0;
+            const pct = totalUnique > 0 ? Math.round((uniqueVal / totalUnique) * 100) : 0;
             return (
               <div key={item.name} className="space-y-1">
-                <div className="flex justify-between text-xs font-semibold">
-                  <span className="truncate max-w-[70%]">{item.name}</span>
-                  <span className="text-secondary-text"><strong className="text-primary-text">{item.count}</strong> ({pct}%)</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                  <span className="truncate max-w-[55%] inline-flex items-center gap-1.5">
+                    {showFlag && <span className="text-base leading-none">{item.flag || "🌐"}</span>}
+                    <span className="truncate">{item.name}</span>
+                  </span>
+                  <span className="text-secondary-text whitespace-nowrap text-[11px]">
+                    <strong className="text-indigo-400">{uniqueVal} унік.</strong>
+                    <span className="mx-1 opacity-40">/</span>
+                    <span className="text-primary-text font-bold">{viewsVal} перегл.</span>
+                    <span className="ml-1 text-[10px]">({pct}%)</span>
+                  </span>
                 </div>
                 <div className="w-full h-1.5 bg-bg-page rounded-full overflow-hidden">
                   <div className="h-full bg-primary rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
