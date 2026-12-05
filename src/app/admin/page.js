@@ -32,7 +32,7 @@ function CountryFlag({ code }) {
 export default function AdminDashboardPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
-  const [range, setRange] = useState("7d");
+  const [range, setRange] = useState("24h");
   const [activeTab, setActiveTab] = useState("overview");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
