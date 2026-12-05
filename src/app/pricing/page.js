@@ -3,7 +3,6 @@
 import { useSession } from "next-auth/react";
 import { useState, useEffect } from "react";
 import { initializePaddle } from "@paddle/paddle-js";
-import Footer from "@/components/Footer";
 import { FaCheck, FaInfoCircle } from "react-icons/fa";
 import toast, { Toaster } from "react-hot-toast";
 
@@ -107,10 +106,10 @@ export default function Pricing() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg-page select-none text-primary-text overflow-hidden">
+    <div className="flex-1 w-full bg-bg-page select-none text-primary-text">
       <Toaster position="top-right" />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-12 sm:px-6 lg:px-8 flex flex-col gap-10 overflow-y-auto scrollbar-subtle items-center">
+      <div className="max-w-7xl w-full mx-auto px-4 pt-24 pb-16 sm:px-6 lg:px-8 flex flex-col gap-10 items-center">
         <div className="text-center space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-primary/10 border border-primary/20 rounded-full mb-1">
             <FaInfoCircle className="text-primary text-xs" />
@@ -128,7 +127,7 @@ export default function Pricing() {
             <div
               key={plan.id}
               className={`relative bg-bg-card border rounded-lg p-6 flex flex-col justify-between gap-6 transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 ${
-                plan.popular ? "border-primary shadow-xl shadow-primary/5 scale-105" : "border-divider/50 shadow-md"
+                plan.popular ? "border-primary shadow-xl shadow-primary/5 md:scale-105" : "border-divider/50 shadow-md"
               }`}
             >
               {plan.popular && (
@@ -140,7 +139,7 @@ export default function Pricing() {
               <div className="space-y-4">
                 <div className="space-y-1">
                   <h3 className="text-sm font-extrabold uppercase tracking-wide text-primary-text">{plan.name}</h3>
-                  <p className="text-2xl font-black tracking-tight text-white">{plan.price}</p>
+                  <p className="text-2xl font-black tracking-tight text-primary-text">{plan.price}</p>
                 </div>
 
                 <div className="text-xs bg-bg-page/50 border border-divider/30 p-3 rounded text-center font-extrabold text-primary">
@@ -177,9 +176,7 @@ export default function Pricing() {
             </div>
           ))}
         </div>
-      </main>
-
-      <Footer />
+      </div>
     </div>
   );
 }
