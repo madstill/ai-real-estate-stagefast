@@ -16,16 +16,17 @@ function getPrisma() {
   return globalForPrisma.prismaTrack;
 }
 
-function parseUserAgent(ua = "") {
+const BOT_UA_REGEX =
+  /bot|crawler|spider|headless|lighthouse|vercel|pingdom|uptime|google|yandex|bing|slurp|duckduck|baidu|ahrefs|semrush|mj12|petal|bytespider|facebookexternalhit|telegram|whatsapp|discord|slack|python|curl|wget|go-http|axios|node-fetch|playwright|puppeteer|selenium|phantom|insomnia|postman/i;
+
+function parseUserAgent(ua = "", path = "/") {
   const s = ua.toLowerCase();
 
-  // Device
-  let device = "Desktop";
-  if (/ipad|tablet|playbook|silk|(android(?!.*mobi))/i.test(ua)) {
-    device = "Tablet";
-  } else if (/mobile|iphone|ipod|android|blackberry|opera mini|iemobile/i.test(ua)) {
-    device = "Mobile";
-  }
+  const isServicePath =
+    path === "/sitemap.xml" ||
+    path === "/robots.txt" ||
+    path.startsWith("/yandex_") ||
+    path.startsWith("/google");
 
   // Browser
   let browser = "Other";
@@ -43,16 +44,22 @@ function parseUserAgent(ua = "") {
   else if (s.includes("android")) os = "Android";
   else if (s.includes("linux")) os = "Linux";
 
+  // Device
+  let device = "Desktop";
+  if (BOT_UA_REGEX.test(ua) || isServicePath || browser === "Other" || os === "Other") {
+    device = "Bot";
+  } else if (/ipad|tablet|playbook|silk|(android(?!.*mobi))/i.test(ua)) {
+    device = "Tablet";
+  } else if (/mobile|iphone|ipod|android|blackberry|opera mini|iemobile/i.test(ua)) {
+    device = "Mobile";
+  }
+
   return { device, browser, os };
 }
 
 export async function POST(req) {
   try {
     const ua = req.headers.get("user-agent") || "";
-    if (/bot|crawler|spider|headless|lighthouse|vercel|pingdom|uptime/i.test(ua)) {
-      return NextResponse.json({ ok: true, skipped: "bot" });
-    }
-
     const body = await req.json();
     const path = String(body.path || "/").slice(0, 250);
 
@@ -73,7 +80,7 @@ export async function POST(req) {
     const rawCity = req.headers.get("x-vercel-ip-city");
     const city = rawCity ? decodeURIComponent(rawCity) : null;
 
-    const { device, browser, os } = parseUserAgent(ua);
+    const { device, browser, os } = parseUserAgent(ua, path);
 
     const prisma = getPrisma();
     await prisma.pageVisit.create({
