@@ -45,6 +45,15 @@ function countryToFlag(countryCode) {
   );
 }
 
+function isServiceOrLegalOnlyPath(path = "") {
+  return (
+    path === "/sitemap.xml" ||
+    path === "/robots.txt" ||
+    path.startsWith("/yandex_") ||
+    path.startsWith("/google")
+  );
+}
+
 export async function GET(req) {
   try {
     const admin = await authorizeAdmin();
@@ -53,7 +62,7 @@ export async function GET(req) {
     }
 
     const { searchParams } = new URL(req.url);
-    const range = searchParams.get("range") || "7d";
+    const range = searchParams.get("range") || "24h";
     const since = getDateFilter(range);
     const visitWhere = since ? { createdAt: { gte: since } } : {};
 
@@ -66,30 +75,81 @@ export async function GET(req) {
       take: 2000,
     });
 
-    const totalPageviews = visits.length;
-    const uniqueVisitors = new Set(visits.map((v) => v.visitorId)).size;
+    // Збираємо профіль поведінки кожного visitorId для точного відсіювання ботів
+    const visitorProfiles = {};
+    for (const v of visits) {
+      const vid = v.visitorId || `ip_${v.ip}`;
+      if (!visitorProfiles[vid]) {
+        visitorProfiles[vid] = {
+          views: 0,
+          hasAuth: false,
+          visitedHome: false,
+          hitServiceFile: false,
+          device: v.device,
+          browser: v.browser,
+          os: v.os,
+          country: v.country,
+          city: v.city,
+        };
+      }
+      const p = visitorProfiles[vid];
+      p.views += 1;
+      if (v.userEmail) p.hasAuth = true;
+      if (v.path === "/") p.visitedHome = true;
+      if (isServiceOrLegalOnlyPath(v.path)) p.hitServiceFile = true;
+      if (v.device === "Bot") p.device = "Bot";
+    }
 
-    // Групування з окремим підрахунком унікальних відвідувачів та всіх переглядів
+    const isVisitorBot = (vid) => {
+      const p = visitorProfiles[vid];
+      if (!p) return false;
+      if (p.hasAuth) return false; // Авторизований користувач — точно людина
+      if (p.device === "Bot" || p.browser === "Other" || p.os === "Other") return true;
+      if (p.hitServiceFile) return true;
+      // Дата-центрові сканери: Linux без міста, або анонімні боти з 1-2 кліками по юридичних сторінках без входу на /
+      if (p.os === "Linux" && !p.city) return true;
+      if (!p.visitedHome && p.views <= 2 && !p.city) return true;
+      return false;
+    };
+
+    const totalPageviews = visits.length;
+    const allUniqueIds = Object.keys(visitorProfiles);
+    const uniqueVisitors = allUniqueIds.length;
+    const uniqueBots = allUniqueIds.filter((vid) => isVisitorBot(vid)).length;
+    const uniqueHumans = Math.max(0, uniqueVisitors - uniqueBots);
+
+    const botPageviews = visits.filter((v) =>
+      isVisitorBot(v.visitorId || `ip_${v.ip}`)
+    ).length;
+    const humanPageviews = Math.max(0, totalPageviews - botPageviews);
+
+    // Групування з окремим підрахунком унікальних (люди / боти) та переглядів
     const countMetricsBy = (arr, getter) => {
       const map = {};
       for (const item of arr) {
         const key = getter(item) || "Direct / Unknown";
+        const vid = item.visitorId || `ip_${item.ip}`;
         if (!map[key]) {
-          map[key] = { views: 0, visitors: new Set() };
+          map[key] = { views: 0, visitors: new Set(), humanVisitors: new Set(), botVisitors: new Set() };
         }
         map[key].views += 1;
-        if (item.visitorId) {
-          map[key].visitors.add(item.visitorId);
+        map[key].visitors.add(vid);
+        if (isVisitorBot(vid)) {
+          map[key].botVisitors.add(vid);
+        } else {
+          map[key].humanVisitors.add(vid);
         }
       }
       return Object.entries(map)
         .map(([name, data]) => ({
           name,
           unique: data.visitors.size,
+          humans: data.humanVisitors.size,
+          bots: data.botVisitors.size,
           views: data.views,
-          count: data.views, // зворотна сумісність
+          count: data.views,
         }))
-        .sort((a, b) => b.unique - a.unique || b.views - a.views);
+        .sort((a, b) => b.humans - a.humans || b.unique - a.unique || b.views - a.views);
     };
 
     const topCountries = countMetricsBy(visits, (v) => v.country)
@@ -99,7 +159,10 @@ export async function GET(req) {
         flag: countryToFlag(item.name),
       }));
 
-    const topDevices = countMetricsBy(visits, (v) => v.device);
+    const topDevices = countMetricsBy(visits, (v) => {
+      const vid = v.visitorId || `ip_${v.ip}`;
+      return isVisitorBot(vid) ? "Bot / Crawler" : v.device;
+    });
     const topBrowsers = countMetricsBy(visits, (v) => v.browser);
     const topPages = countMetricsBy(visits, (v) => v.path).slice(0, 10);
     const topSources = countMetricsBy(visits, (v) => {
@@ -185,18 +248,14 @@ export async function GET(req) {
         }),
       ]);
 
-    // Визначаємо, скільки переглядів зробив кожен visitorId за період
-    const visitorViewCounts = {};
-    for (const v of visits) {
-      if (v.visitorId) {
-        visitorViewCounts[v.visitorId] = (visitorViewCounts[v.visitorId] || 0) + 1;
-      }
-    }
-
     return NextResponse.json({
       stats: {
         uniqueVisitors,
+        uniqueHumans,
+        uniqueBots,
         totalPageviews,
+        humanPageviews,
+        botPageviews,
         totalUsers: users.length,
         payingUsers: formattedUsers.filter((u) => u.ordersCount > 0).length,
         totalRevenueUsd: (totalRevenueCents / 100).toFixed(2),
@@ -234,23 +293,28 @@ export async function GET(req) {
         createTime: r.createTime,
         userEmail: r.user?.email || "Unknown",
       })),
-      recentVisits: visits.slice(0, 100).map((v) => ({
-        id: v.id,
-        visitorId: v.visitorId,
-        visitorTotalViews: v.visitorId ? visitorViewCounts[v.visitorId] || 1 : 1,
-        path: v.path,
-        referrer: v.referrer,
-        utmSource: v.utmSource,
-        ip: v.ip,
-        country: v.country,
-        countryFlag: countryToFlag(v.country),
-        city: v.city,
-        device: v.device,
-        browser: v.browser,
-        os: v.os,
-        userEmail: v.userEmail,
-        createdAt: v.createdAt,
-      })),
+      recentVisits: visits.slice(0, 150).map((v) => {
+        const vid = v.visitorId || `ip_${v.ip}`;
+        const bot = isVisitorBot(vid);
+        return {
+          id: v.id,
+          visitorId: v.visitorId,
+          visitorTotalViews: visitorProfiles[vid]?.views || 1,
+          isBot: bot,
+          path: v.path,
+          referrer: v.referrer,
+          utmSource: v.utmSource,
+          ip: v.ip,
+          country: v.country,
+          countryFlag: countryToFlag(v.country),
+          city: v.city,
+          device: v.device,
+          browser: v.browser,
+          os: v.os,
+          userEmail: v.userEmail,
+          createdAt: v.createdAt,
+        };
+      }),
     });
   } catch (error) {
     console.error("Admin GET error:", error);
